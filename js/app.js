@@ -56,7 +56,7 @@ function toast(msg, kind = '') {
   t.className = 'toast ' + kind;
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
+  toastTimer = setTimeout(() => { t.hidden = true; }, kind === 'err' ? 7000 : 3500);
 }
 
 const TITLES = { main: 'Spesa casa', stats: 'Riepilogo', settings: 'Impostazioni' };
@@ -423,6 +423,10 @@ function bind() {
       pattern: $('#s-pattern').value.trim() || DEFAULT_PATTERN,
     };
     if (!pending.appKey) return toast('Inserisci la App key', 'err');
+    // La App key è corta (circa 15 caratteri); un testo lungo è di solito il token generato o l'App secret.
+    if (!/^[a-z0-9]{8,30}$/i.test(pending.appKey)) {
+      return toast('Questa non sembra la App key: copia il campo "App key" nella scheda Settings di Dropbox, non il token generato.', 'err');
+    }
     localStorage.setItem('pending_cfg', JSON.stringify(pending));
     startAuth(pending.appKey, redirectUri());
   };
