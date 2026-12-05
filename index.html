@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Spesa Casa</title>
+  <meta name="theme-color" content="#f4f1ea">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Spesa">
+  <meta name="referrer" content="no-referrer">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="title">
+      <button id="btn-back" class="icon-btn" aria-label="Indietro" hidden>‹</button>
+      <h1 id="page-title">Spesa casa</h1>
+    </div>
+    <div class="top-actions" id="top-actions">
+    <button id="btn-stats" class="icon-btn" aria-label="Riepilogo anno">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M4 20V10h3.5v10H4Zm6.25 0V4h3.5v16h-3.5ZM16.5 20v-7H20v7h-3.5Z"/></svg>
+    </button>
+    <button id="btn-settings" class="icon-btn" aria-label="Impostazioni">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Zm7.43-2.53c.04-.32.07-.64.07-.97s-.03-.66-.07-1l2.11-1.63a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.69-.98l-.38-2.65A.49.49 0 0 0 14 2h-4a.49.49 0 0 0-.49.42l-.38 2.65c-.61.25-1.17.58-1.69.98l-2.49-1a.5.5 0 0 0-.61.22l-2 3.46a.49.49 0 0 0 .12.64L4.57 11c-.04.34-.07.67-.07 1s.03.65.07.97l-2.11 1.66a.49.49 0 0 0-.12.64l2 3.46c.12.22.39.3.61.22l2.49-1.01c.52.4 1.08.74 1.69.99l.38 2.65c.04.24.25.42.49.42h4c.24 0 .45-.18.49-.42l.38-2.65a7.4 7.4 0 0 0 1.69-.99l2.49 1.01c.22.08.49 0 .61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.66Z"/></svg>
+    </button>
+    </div>
+  </header>
+
+  <!-- Vista principale -->
+  <main id="view-main" hidden>
+    <div class="actions">
+      <label class="btn primary big" for="photo">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M9 3 7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/></svg>
+        Scansiona scontrino
+      </label>
+      <input id="photo" type="file" accept="image/*" hidden>
+      <button id="btn-manual" class="btn ghost compact">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M23 5.5V20c0 2.2-1.8 4-4 4h-7.3c-1.08 0-2.1-.43-2.85-1.19L1 14.83s1.26-1.23 1.3-1.25c.22-.19.49-.29.79-.29.22 0 .42.06.6.16.04.01 4.31 2.46 4.31 2.46V4c0-.83.67-1.5 1.5-1.5S11 3.17 11 4v7h1V1.5c0-.83.67-1.5 1.5-1.5S15 .67 15 1.5V11h1V2.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5V11h1V5.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5Z"/></svg>
+        Inserisci a mano
+      </button>
+    </div>
+
+    <section class="month-card">
+      <div class="month-nav">
+        <button id="prev-month" class="icon-btn" aria-label="Mese precedente">‹</button>
+        <h2 id="month-title">—</h2>
+        <button id="next-month" class="icon-btn" aria-label="Mese successivo">›</button>
+      </div>
+      <div id="month-status" class="muted small"></div>
+      <dl id="month-totals" class="totals" hidden>
+        <div><dt>Totale effettivo</dt><dd id="tot-all"></dd></div>
+        <div><dt><i class="dot sw-n"></i>Pagato da Nico</dt><dd id="tot-n"></dd></div>
+        <div><dt><i class="dot sw-c"></i>Pagato da Claudia</dt><dd id="tot-c"></dd></div>
+        <div><dt><i class="dot sw-t"></i>Ticket usati</dt><dd id="tot-t"></dd></div>
+      </dl>
+      <button id="btn-details" class="details-toggle" aria-expanded="false" hidden>
+        <span class="plus" aria-hidden="true">+</span><span id="details-label">Dettaglio spese</span>
+      </button>
+      <ul id="entries" class="entries" hidden></ul>
+    </section>
+  </main>
+
+  <!-- Riepilogo anno -->
+  <section id="view-stats" hidden>
+    <section class="month-card year-card">
+      <div class="month-nav">
+        <button id="prev-year" class="icon-btn" aria-label="Anno precedente">‹</button>
+        <h2 id="year-title">—</h2>
+        <button id="next-year" class="icon-btn" aria-label="Anno successivo">›</button>
+      </div>
+      <div id="year-status" class="muted small"></div>
+      <div id="year-body" hidden>
+        <div class="legend">
+          <span><i class="sw-n"></i>Nico</span>
+          <span><i class="sw-c"></i>Claudia</span>
+          <span><i class="sw-t"></i>Ticket</span>
+        </div>
+        <ul id="months" class="months"></ul>
+        <table class="year-table">
+          <thead><tr><th></th><th>Nico</th><th>Claudia</th><th>Ticket</th></tr></thead>
+          <tbody id="year-rows"></tbody>
+        </table>      </div>
+    </section>
+  </section>
+
+  <!-- Conferma spesa -->
+  <section id="view-entry" class="sheet" hidden>
+    <div class="sheet-inner">
+      <div class="sheet-head">
+        <h2>Nuova spesa</h2>
+        <button id="entry-close" class="icon-btn" aria-label="Chiudi">✕</button>
+      </div>
+
+      <div id="ocr-box" class="ocr-box" hidden>
+        <img id="photo-preview" alt="Scontrino">
+        <div class="ocr-status">
+          <div id="ocr-label" class="small">Leggo lo scontrino…</div>
+          <div class="progress"><div id="ocr-bar"></div></div>
+        </div>
+      </div>
+
+      <form id="entry-form" autocomplete="off">
+        <label class="field">
+          <span>Data</span>
+          <input id="f-date" type="date" required>
+        </label>
+        <div class="row2">
+          <label class="field">
+            <span>Totale scontrino €</span>
+            <input id="f-total" inputmode="decimal" placeholder="0,00" required>
+          </label>
+          <label class="field">
+            <span>Ticket €</span>
+            <input id="f-ticket" inputmode="decimal" placeholder="0,00">
+          </label>
+        </div>
+        <fieldset class="field">
+          <span>Pagata da</span>
+          <div class="seg" role="radiogroup">
+            <label><input type="radio" name="who" value="N" required><span>Nico</span></label>
+            <label><input type="radio" name="who" value="C"><span>Claudia</span></label>
+          </div>
+        </fieldset>
+        <p class="effective">Spesa effettiva <strong id="f-effective">€ 0,00</strong> → <span id="f-target"></span></p>
+        <details id="ocr-text-box" hidden>
+          <summary class="small muted">Testo letto dallo scontrino</summary>
+          <pre id="ocr-text"></pre>
+        </details>
+        <div id="entry-error" class="error" hidden></div>
+        <button id="btn-save" class="btn primary big" type="submit">Aggiungi al foglio</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Impostazioni / primo accesso -->
+  <section id="view-settings" hidden>
+    <div id="settings-unconfigured">
+      <div class="card">
+        <h2>Hai ricevuto un link o un codice?</h2>
+        <p class="muted small">Incollalo qui per collegare questo telefono.</p>
+        <textarea id="s-code" rows="3" placeholder="Link o codice di accesso"></textarea>
+        <button id="btn-import" class="btn primary">Collega questo telefono</button>
+      </div>
+      <div class="card">
+        <h2>Primo collegamento</h2>
+        <p class="muted small">Da fare una volta sola, meglio dal computer. Vedi il README.</p>
+        <label class="field"><span>App key Dropbox</span><input id="s-appkey" autocapitalize="off" spellcheck="false"></label>
+        <label class="field"><span>Cartella su Dropbox</span><input id="s-folder" placeholder="/Casa/Spese" autocapitalize="off" spellcheck="false"></label>
+        <label class="field"><span>Nome file ({anno} = anno)</span><input id="s-pattern" autocapitalize="off" spellcheck="false"></label>
+        <button id="btn-connect" class="btn primary">Collega Dropbox</button>
+      </div>
+    </div>
+
+    <div id="settings-configured">
+      <div class="card">
+        <h2>Collegato a Dropbox</h2>
+        <label class="field"><span>Cartella</span><input id="c-folder" autocapitalize="off" spellcheck="false"></label>
+        <label class="field"><span>Nome file ({anno} = anno)</span><input id="c-pattern" autocapitalize="off" spellcheck="false"></label>
+        <button id="btn-save-settings" class="btn ghost">Salva</button>
+      </div>
+      <div class="card">
+        <h2>Collega l'altro telefono</h2>
+        <p class="muted small">Manda questo link solo all'altra persona: chi lo ha può scrivere nel file delle spese.</p>
+        <button id="btn-share" class="btn primary">Condividi link di accesso</button>
+        <button id="btn-copy-code" class="btn ghost">Copia solo il codice</button>
+      </div>
+      <button id="btn-disconnect" class="btn danger">Scollega questo telefono</button>
+    </div>
+  </section>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
