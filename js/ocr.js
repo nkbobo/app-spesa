@@ -104,17 +104,40 @@ function findTotal(lines) {
   return all.length ? Math.max(...all) : null;
 }
 
+const TICKET_RE = /BUON[OI]\s*PAST[OI]|TICKET|EDENRED|PLUXEE|SODEXO|DAY\s*RISTO|UP\s*DAY|BUON[OI]\s*ELETTRONIC|WELFARE/;
+const round2 = n => Math.round(n * 100) / 100;
+
+function isTicketLine(l) {
+  return TICKET_RE.test(l) && !/SCONT/.test(l);
+}
+
+// Righe dei pagamenti ("PAGAMENTO CARTA 6,94", "PAGAMENTO BUONO PASTO 32,00", ...):
+// la loro somma, tolto l'eventuale resto, è il totale pagato.
+function findPayments(lines) {
+  let sum = 0, found = false;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (/^PAGAMENT/.test(l) || isTicketLine(l)) {
+      const a = amountNear(lines, i);
+      if (a) { sum += a; found = true; }
+    } else if (/^RESTO\b/.test(l)) {
+      const a = amountNear(lines, i);
+      if (a) sum -= a;
+    }
+  }
+  return found ? round2(sum) : null;
+}
+
 function findTicket(lines, total) {
   let sum = 0;
   for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    if (/BUONI?\s*PASTO|TICKET|EDENRED|PLUXEE|SODEXO|DAY\s*RISTO|UP\s*DAY|YES\s*TICKET|BUONI?\s*ELETTRONIC|WELFARE/.test(l) && !/SCONT/.test(l)) {
+    if (isTicketLine(lines[i])) {
       const a = amountNear(lines, i);
       if (a) sum += a;
     }
   }
-  sum = Math.round(sum * 100) / 100;
-  if (total && sum > total) return 0;
+  sum = round2(sum);
+  if (total && sum > total + 0.01) return 0;
   return sum;
 }
 
@@ -136,7 +159,15 @@ function findDate(text, today = new Date()) {
 
 export function parseReceipt(text, today = new Date()) {
   const lines = text.toUpperCase().split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  const total = findTotal(lines);
+  let total = findTotal(lines);
+  // Il totale è spesso stampato in grande e l'OCR lo sbaglia (es. "38,94" letto "0,94"):
+  // se la somma dei pagamenti ha gli stessi centesimi ma cifre diverse, ci fidiamo dei pagamenti.
+  const paid = findPayments(lines);
+  const cents = n => Math.round(n * 100) % 100;
+  if (paid && paid > 0) {
+    if (!total) total = paid;
+    else if (Math.abs(paid - total) > 0.01 && cents(paid) === cents(total) && Math.abs(paid - 2 * total) > 0.01) total = paid;
+  }
   return {
     total,
     ticket: findTicket(lines, total),
