@@ -62,6 +62,23 @@ export class Dropbox {
     return { data: await resp.arrayBuffer(), rev: meta.rev };
   }
 
+  // Nomi dei file nella cartella, oppure null se la cartella non esiste.
+  async listFolder(path) {
+    const resp = await fetch(`${API}/2/files/list_folder`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${await this.token()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, limit: 200 }),
+    });
+    if (resp.status === 409) {
+      const err = await errorText(resp);
+      if (err.includes('not_found')) return null;
+      throw new Error('Dropbox: ' + err);
+    }
+    if (!resp.ok) throw new Error('Dropbox: ' + await errorText(resp));
+    const j = await resp.json();
+    return j.entries.map(e => (e['.tag'] === 'folder' ? e.name + '/' : e.name));
+  }
+
   // Con rev: sovrascrive solo se nessuno ha modificato il file nel frattempo.
   // Senza rev: crea il file, fallendo se esiste già.
   async upload(path, blob, rev) {

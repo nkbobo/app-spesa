@@ -102,13 +102,31 @@ async function loadMonth() {
     const file = await dbx.download(filePath(year));
     if (seq !== loadSeq) return;
     if (!file) {
-      $('#month-status').textContent = `Il file del ${year} non c'è ancora: lo creo al primo scontrino.`;
+      $('#month-status').textContent = await missingFileMessage(year);
       return;
     }
     const wb = await Workbook.open(file.data);
     renderEntries(await wb.foodEntries(month));
   } catch (e) {
     if (seq === loadSeq) $('#month-status').textContent = e.message;
+  }
+}
+
+// Quando il file dell'anno manca, dice cosa vede davvero l'app nella cartella.
+async function missingFileMessage(year) {
+  const path = filePath(year);
+  const folder = path.slice(0, path.lastIndexOf('/')) || '';
+  try {
+    const names = await dbx.listFolder(folder);
+    if (names === null) return `Non trovo la cartella "${folder}" su Dropbox. Controlla il percorso in Impostazioni.`;
+    if (names.some(n => /\.xlsx$/i.test(n) && n.includes(String(year - 1)))) {
+      return `Il file del ${year} non c'è ancora: lo creo al primo scontrino.`;
+    }
+    const shown = names.filter(n => /\.xlsx$/i.test(n) || n.endsWith('/')).slice(0, 15);
+    return `Non trovo "${path.slice(folder.length + 1)}" in "${folder || '/'}". ` +
+      (shown.length ? `Lì vedo: ${shown.join(' · ')}` : 'La cartella è vuota.');
+  } catch (e) {
+    return `Non trovo "${path}". (${e.message})`;
   }
 }
 
