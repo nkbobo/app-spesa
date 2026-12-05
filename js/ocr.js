@@ -86,59 +86,98 @@ function amountNear(lines, i) {
   return next.length ? next[0] : null;
 }
 
-function findTotal(lines) {
-  const rules = [
-    l => /TOTALE\s*COMPLESSIVO/.test(l),
-    l => /\bTOTALE\b/.test(l) && !/SUB|IVA|IMPONIBILE|SCONT|RISPARM|PEZZI|ARTICOL|PUNTI|NON\s*RISCOSSO/.test(l),
-    l => /IMPORTO\s*PAGATO|PAGAMENTO\s*(ELETTRONICO|CONTANTE|CARTA)|TOT\.?\s*EUR/.test(l),
-  ];
-  for (const rule of rules) {
-    for (let i = 0; i < lines.length; i++) {
-      if (rule(lines[i])) {
-        const a = amountNear(lines, i);
-        if (a !== null && a > 0) return a;
-      }
-    }
-  }
-  const all = lines.filter(l => !/CONTANT|RESTO|CONTO|CARTA\s*N/.test(l)).flatMap(amounts);
-  return all.length ? Math.max(...all) : null;
+// Solo l'importo sulla stessa riga.
+function amountOn(line) {
+  const a = amounts(line);
+  return a.length ? a[a.length - 1] : null;
 }
 
-const TICKET_RE = /BUON[OI]\s*PAST[OI]|TICKET|EDENRED|PLUXEE|SODEXO|DAY\s*RISTO|UP\s*DAY|BUON[OI]\s*ELETTRONIC|WELFARE/;
 const round2 = n => Math.round(n * 100) / 100;
+const cents = n => Math.round(n * 100) % 100;
+const TICKET_RE = /BUON[OI]\s*PAST[OI]|TICKET|EDENRED|PLUXEE|SODEXO|DAY\s*RISTO|UP\s*DAY|BUON[OI]\s*ELETTRONIC|WELFARE/;
+const PAYMENT_RE = /PA[GS]AMENT/;
 
 function isTicketLine(l) {
-  return TICKET_RE.test(l) && !/SCONT/.test(l);
+  return TICKET_RE.test(l) && !/SCONT|TOT/.test(l);
 }
 
-// Righe dei pagamenti ("PAGAMENTO CARTA 6,94", "PAGAMENTO BUONO PASTO 32,00", ...):
-// la loro somma, tolto l'eventuale resto, è il totale pagato.
-function findPayments(lines) {
-  let sum = 0, found = false;
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    if (/^PAGAMENT/.test(l) || isTicketLine(l)) {
-      const a = amountNear(lines, i);
-      if (a) { sum += a; found = true; }
+// Ticket: importi sulle righe dei buoni pasto, senza contare due volte lo stesso
+// importo (molti scontrini ripetono i pagamenti nel riepilogo e nel dettaglio).
+function findTicket(lines) {
+  const seen = new Set();
+  const mentionsTicket = lines.some(l => TICKET_RE.test(l));
+  for (const l of lines) {
+    const isTicket = isTicketLine(l) || (mentionsTicket && /NON\s*RISCOSS/.test(l));
+    const a = isTicket ? amountOn(l) : null;
+    if (a) seen.add(a);
+  }
+  return round2([...seen].reduce((s, a) => s + a, 0));
+}
+
+// Somma delle righe "PAGAMENTO ... importo", meno l'eventuale resto.
+function findPayments(lines, ticket) {
+  let sum = 0, found = false, ticketCounted = false;
+  for (const l of lines) {
+    if (PAYMENT_RE.test(l)) {
+      const a = amountOn(l);
+      if (a) {
+        sum += a;
+        found = true;
+        if (TICKET_RE.test(l) || /NON\s*RISCOSS/.test(l)) ticketCounted = true;
+      }
     } else if (/^RESTO\b/.test(l)) {
-      const a = amountNear(lines, i);
+      const a = amountOn(l);
       if (a) sum -= a;
     }
   }
-  return found ? round2(sum) : null;
+  if (!found) return null;
+  if (!ticketCounted && ticket) sum += ticket;
+  return round2(sum);
 }
 
-function findTicket(lines, total) {
-  let sum = 0;
+// Il totale stampato in grande è la riga che l'OCR sbaglia più spesso, quindi
+// raccogliamo tutti gli indizi (totale, subtotale, totale articoli, pagamenti)
+// e scegliamo il valore su cui concordano di più.
+function findTotal(lines, ticket) {
+  const votes = new Map();
+  const vote = (v, w, src) => {
+    if (!v || v <= 0) return;
+    const k = round2(v);
+    const cur = votes.get(k) || { w: 0, src: new Set() };
+    cur.w += w;
+    cur.src.add(src);
+    votes.set(k, cur);
+  };
+  let main = null;
   for (let i = 0; i < lines.length; i++) {
-    if (isTicketLine(lines[i])) {
+    const l = lines[i];
+    if (/TOTALE/.test(l) && !/SUB|IVA|IMPONIBILE|SCONT|RISPARM|PEZZI|PUNTI|NON\s*RISCOSS/.test(l)) {
       const a = amountNear(lines, i);
-      if (a) sum += a;
+      if (a && main === null) main = a;
+      vote(a, 2, 'totale');
+    } else if (/SUB\s*TOTALE/.test(l)) {
+      vote(amountOn(l), 1, 'subtotale');
+    } else if (/TOT\.?\s*ART/.test(l)) {
+      vote(amountOn(l), 1, 'articoli');
+    } else if (/IMPORTO\s*PAGATO/.test(l) && ticket) {
+      const a = amountOn(l);
+      if (a) vote(a + ticket, 1, 'pagato');
     }
   }
-  sum = round2(sum);
-  if (total && sum > total + 0.01) return 0;
-  return sum;
+  const paid = findPayments(lines, ticket);
+  // Un pagamento contato due volte raddoppia la somma: in quel caso non vota.
+  if (paid && !(main && Math.abs(paid - 2 * main) < 0.01)) vote(paid, 2, 'pagamenti');
+
+  if (!votes.size) {
+    const all = lines.filter(l => !/CONTANT|RESTO|CONTO|CARTA\s*N/.test(l)).flatMap(amounts);
+    return all.length ? Math.max(...all) : null;
+  }
+  const ranked = [...votes.entries()].sort((a, b) => b[1].w - a[1].w || b[1].src.size - a[1].src.size);
+  const [best, info] = ranked[0];
+  // Parità tra "totale" e "pagamenti": se hanno gli stessi centesimi, il totale è
+  // probabilmente letto troncato (38,94 -> 0,94) e vincono i pagamenti.
+  if (ranked[1] && ranked[1][1].w === info.w && paid && main && cents(paid) === cents(main)) return round2(paid);
+  return best;
 }
 
 function findDate(text, today = new Date()) {
@@ -159,18 +198,8 @@ function findDate(text, today = new Date()) {
 
 export function parseReceipt(text, today = new Date()) {
   const lines = text.toUpperCase().split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  let total = findTotal(lines);
-  // Il totale è spesso stampato in grande e l'OCR lo sbaglia (es. "38,94" letto "0,94"):
-  // se la somma dei pagamenti ha gli stessi centesimi ma cifre diverse, ci fidiamo dei pagamenti.
-  const paid = findPayments(lines);
-  const cents = n => Math.round(n * 100) % 100;
-  if (paid && paid > 0) {
-    if (!total) total = paid;
-    else if (Math.abs(paid - total) > 0.01 && cents(paid) === cents(total) && Math.abs(paid - 2 * total) > 0.01) total = paid;
-  }
-  return {
-    total,
-    ticket: findTicket(lines, total),
-    date: findDate(text, today),
-  };
+  let ticket = findTicket(lines);
+  const total = findTotal(lines, ticket);
+  if (total && ticket > total + 0.01) ticket = 0;
+  return { total, ticket, date: findDate(text, today) };
 }

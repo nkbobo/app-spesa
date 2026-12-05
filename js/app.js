@@ -258,6 +258,7 @@ const fmt = n => (n ? n.toFixed(2).replace('.', ',') : '');
 
 function openEntry({ withPhoto }) {
   $('#entry-form').reset();
+  $('#f-date').classList.remove('check');
   $('#entry-error').hidden = true;
   $('#ocr-box').hidden = !withPhoto;
   $('#ocr-text-box').hidden = true;
@@ -306,9 +307,12 @@ async function handlePhoto(file) {
     if (r.total && !$('#f-total').value) $('#f-total').value = fmt(r.total);
     if (r.ticket && !$('#f-ticket').value) $('#f-ticket').value = fmt(r.ticket);
     if (r.date) $('#f-date').value = isoDate(r.date);
-    $('#ocr-label').textContent = r.total
-      ? 'Ho letto lo scontrino: controlla i valori.'
-      : 'Non ho trovato il totale: inseriscilo a mano.';
+    $('#f-date').classList.toggle('check', !r.date);
+    $('#ocr-label').textContent = !r.total
+      ? 'Non ho trovato il totale: inseriscilo a mano.'
+      : r.date
+        ? 'Ho letto lo scontrino: controlla i valori.'
+        : 'Non sono riuscito a leggere la data: controllala.';
   } catch (e) {
     $('#ocr-label').textContent = 'Lettura non riuscita: inserisci i valori a mano.';
     console.error(e);
