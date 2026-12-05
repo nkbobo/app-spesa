@@ -118,7 +118,14 @@ async function missingFileMessage(year) {
   const folder = path.slice(0, path.lastIndexOf('/')) || '';
   try {
     const names = await dbx.listFolder(folder);
-    if (names === null) return `Non trovo la cartella "${folder}" su Dropbox. Controlla il percorso in Impostazioni.`;
+    if (names === null) {
+      const root = (await dbx.listFolder('')) || [];
+      const shown = root.slice(0, 20);
+      return `Non trovo la cartella "${folder}" su Dropbox. ` +
+        (shown.length
+          ? `Nella cartella principale l'app vede: ${shown.join(' · ')}`
+          : 'L\'app vede la cartella principale vuota: probabilmente l\'app Dropbox è di tipo "App folder" invece di "Full Dropbox".');
+    }
     if (names.some(n => /\.xlsx$/i.test(n) && n.includes(String(year - 1)))) {
       return `Il file del ${year} non c'è ancora: lo creo al primo scontrino.`;
     }
