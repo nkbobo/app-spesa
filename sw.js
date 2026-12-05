@@ -1,5 +1,5 @@
 // Prima la rete (così gli aggiornamenti arrivano subito), la cache se offline.
-const CACHE = 'spesa-v2';
+const CACHE = 'spesa-v3';
 const SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/xlsx.js', 'js/dropbox.js', 'js/ocr.js', 'manifest.webmanifest', 'icons/icon-180.png'];
 
 self.addEventListener('install', e => {

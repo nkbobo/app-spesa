@@ -17,7 +17,12 @@ function b64url(bytes) {
 
 async function errorText(resp) {
   const text = await resp.text();
-  try { return JSON.parse(text).error_summary || text; } catch { return text; }
+  let msg;
+  try { msg = JSON.parse(text).error_summary || text; } catch { msg = text; }
+  if (msg.includes('missing_scope')) {
+    return 'mancano i permessi. Su Dropbox, nella scheda Permissions dell\'app, spunta files.content.read e files.content.write, premi Submit, poi in Impostazioni scollega questo telefono e ricollegalo.';
+  }
+  return msg;
 }
 
 export class Dropbox {
@@ -91,6 +96,8 @@ export async function startAuth(appKey, redirectUri) {
     code_challenge: challenge,
     code_challenge_method: 'S256',
     token_access_type: 'offline',
+    // Chiede esplicitamente i permessi: se l'app Dropbox non li ha, l'errore compare subito.
+    scope: 'files.metadata.read files.content.read files.content.write',
     redirect_uri: redirectUri,
   });
   location.href = url.toString();
