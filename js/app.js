@@ -153,7 +153,12 @@ function renderEntries(entries, highlightRow = null) {
     li.innerHTML = `
       <span class="slot">${e.slot}</span>
       <span class="amt">${eur(e.spesa)}${e.ticket ? `<small> − ticket ${eur(e.ticket)}</small>` : ''}</span>
-      <span class="who who-${e.who || 'x'}">${NAMES[e.who] || e.who || '—'}</span>`;
+      <span class="who who-${e.who || 'x'}">${NAMES[e.who] || e.who || '—'}</span>
+      <span class="go" aria-hidden="true">›</span>`;
+    li.setAttribute('role', 'button');
+    li.setAttribute('aria-label', `Modifica ${e.slot}`);
+    const entry = { ...e, year: view.year, month: view.month };
+    li.onclick = () => openEntry({ withPhoto: false, entry });
     ul.appendChild(li);
   }
   if (entries.length) {
@@ -256,16 +261,34 @@ function isoDate(d) {
 
 const fmt = n => (n ? n.toFixed(2).replace('.', ',') : '');
 
-function openEntry({ withPhoto }) {
+// La spesa che si sta modificando ({year, month, row, spesa, ticket, who}), o null per una nuova.
+let editing = null;
+const saveLabel = () => (editing ? 'Salva modifiche' : 'Aggiungi al foglio');
+
+function openEntry({ withPhoto, entry = null }) {
+  editing = entry;
   $('#entry-form').reset();
   $('#f-date').classList.remove('check');
   $('#entry-error').hidden = true;
   $('#ocr-box').hidden = !withPhoto;
   $('#ocr-text-box').hidden = true;
-  const isCurrent = view.year === today.getFullYear() && view.month === today.getMonth() + 1;
-  $('#f-date').value = isCurrent ? isoDate(today) : `${view.year}-${String(view.month).padStart(2, '0')}-01`;
-  const who = localStorage.getItem('who');
-  if (who) document.querySelector(`input[name=who][value="${who}"]`).checked = true;
+  $('#entry-title').textContent = entry ? `Modifica spesa ${entry.slot}` : 'Nuova spesa';
+  // Nel foglio c'è solo il mese, non il giorno: in modifica si sceglie il mese.
+  $('#f-date-label').textContent = entry ? 'Mese' : 'Data';
+  $('#f-date').type = entry ? 'month' : 'date';
+  if (entry) {
+    $('#f-date').value = `${entry.year}-${String(entry.month).padStart(2, '0')}`;
+    $('#f-total').value = fmt(entry.spesa);
+    $('#f-ticket').value = fmt(entry.ticket);
+    const radio = document.querySelector(`input[name=who][value="${entry.who}"]`);
+    if (radio) radio.checked = true;
+  } else {
+    const isCurrent = view.year === today.getFullYear() && view.month === today.getMonth() + 1;
+    $('#f-date').value = isCurrent ? isoDate(today) : `${view.year}-${String(view.month).padStart(2, '0')}-01`;
+  }
+  $('#btn-delete').hidden = !entry;
+  $('#btn-delete').disabled = false;
+  $('#btn-save').textContent = saveLabel();
   $('#btn-save').disabled = false;
   $('#view-entry').hidden = false;
   document.body.classList.add('sheet-open');
@@ -273,12 +296,14 @@ function openEntry({ withPhoto }) {
 }
 
 function closeEntry() {
+  editing = null;
   $('#view-entry').hidden = true;
   document.body.classList.remove('sheet-open');
 }
 
 function readForm() {
-  const date = $('#f-date').value ? new Date($('#f-date').value + 'T12:00:00') : null;
+  const v = $('#f-date').value;
+  const date = v ? new Date((v.length === 7 ? v + '-01' : v) + 'T12:00:00') : null;
   const total = toNumber($('#f-total').value || '0');
   const ticket = toNumber($('#f-ticket').value || '0');
   const who = document.querySelector('input[name=who]:checked')?.value;
@@ -288,7 +313,27 @@ function readForm() {
 function updatePreview() {
   const { date, total, ticket } = readForm();
   $('#f-effective').textContent = eur(Math.max(0, total - ticket));
+  const problem = ticketProblem(total, ticket);
+  $('#f-ticket').classList.toggle('check', !!problem);
+  $('#ticket-warn').textContent = problem;
+  $('#ticket-warn').hidden = !problem;
   $('#f-target').textContent = date ? `${MONTHS[date.getMonth()]} ${date.getFullYear()}` : '';
+}
+
+// I ticket sono sempre importi interi e non possono superare il totale.
+function ticketProblem(total, ticket) {
+  if (ticket < 0) return 'Il ticket non può essere negativo.';
+  if (Math.round(ticket * 100) % 100 !== 0) return 'I ticket sono sempre in euro interi (es. 8,00): controlla i centesimi.';
+  if (ticket > total) return 'Il ticket supera il totale dello scontrino: controlla i valori.';
+  return '';
+}
+
+// Mentre si scrive: solo cifre e una virgola, al massimo due decimali.
+function sanitizeAmount(input) {
+  let v = input.value.replace(/\./g, ',').replace(/[^\d,]/g, '');
+  const i = v.indexOf(',');
+  if (i >= 0) v = v.slice(0, i + 1) + v.slice(i + 1).replace(/,/g, '').slice(0, 2);
+  if (v !== input.value) input.value = v;
 }
 
 async function handlePhoto(file) {
@@ -328,15 +373,24 @@ async function saveEntry(ev) {
   const err = $('#entry-error');
   err.hidden = true;
   if (!date || !total || total <= 0) return showErr('Inserisci data e totale.');
-  if (ticket < 0 || ticket > total) return showErr('Il ticket non può superare il totale.');
+  const problem = ticketProblem(total, ticket);
+  if (problem) return showErr(problem);
   if (!who) return showErr('Scegli chi ha pagato.');
-  localStorage.setItem('who', who);
 
   const btn = $('#btn-save');
   btn.disabled = true;
   btn.textContent = 'Salvo su Dropbox…';
   try {
     const year = date.getFullYear(), month = date.getMonth() + 1;
+    if (editing) {
+      const res = await updateEntry(editing, { year, month, spesa: total, ticket, who });
+      closeEntry();
+      view = { year, month };
+      $('#month-title').textContent = `${cap(MONTHS[month - 1])} ${year}`;
+      renderEntries(res.entries, res.row);
+      toast('Spesa modificata ✓', 'ok');
+      return;
+    }
     const res = await addEntry(year, month, { spesa: total, ticket, who });
     closeEntry();
     view = { year, month };
@@ -344,16 +398,89 @@ async function saveEntry(ev) {
     renderEntries(res.entries, res.row);
     toast(`${res.created ? `Creato il file ${year}. ` : ''}Aggiunta in ${res.slot} di ${MONTHS[month - 1]} ✓`, 'ok');
   } catch (e) {
-    showErr(e.message);
+    entryFailed(e);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Aggiungi al foglio';
+    btn.textContent = saveLabel();
   }
 
   function showErr(msg) {
     err.textContent = msg;
     err.hidden = false;
   }
+}
+
+function entryFailed(e) {
+  if (e instanceof StaleError) {
+    // Il foglio è cambiato sotto di noi: mostro la versione aggiornata.
+    closeEntry();
+    loadMonth();
+    toast(e.message, 'err');
+    return;
+  }
+  $('#entry-error').textContent = e.message;
+  $('#entry-error').hidden = false;
+}
+
+async function deleteEntry() {
+  const orig = editing;
+  if (!orig) return;
+  const desc = `${orig.slot} di ${MONTHS[orig.month - 1]}: ${eur(orig.spesa)}${orig.ticket ? ` − ticket ${eur(orig.ticket)}` : ''}, ${NAMES[orig.who] || orig.who || '—'}`;
+  if (!confirm(`Elimino questa spesa dal foglio?\n${desc}`)) return;
+  const btn = $('#btn-delete');
+  btn.disabled = true;
+  btn.textContent = 'Elimino…';
+  try {
+    const res = await updateEntry(orig, null);
+    closeEntry();
+    view = { year: orig.year, month: orig.month };
+    renderEntries(res.entries);
+    toast('Spesa eliminata ✓', 'ok');
+  } catch (e) {
+    entryFailed(e);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Elimina spesa';
+  }
+}
+
+class StaleError extends Error {}
+
+const sameEntry = (a, b) =>
+  Math.abs(a.spesa - b.spesa) < 0.005 && Math.abs(a.ticket - b.ticket) < 0.005 && a.who === b.who;
+
+// Modifica (next) o elimina (next = null) una spesa già nel foglio.
+// Prima controlla che la riga contenga ancora quello che l'utente ha visto.
+async function updateEntry(orig, next) {
+  const otherYear = next && next.year !== orig.year;
+  // Spostata in un altro anno: prima la scrivo nel file nuovo, poi la tolgo dal vecchio.
+  const added = otherYear ? await addEntry(next.year, next.month, next) : null;
+  const path = filePath(orig.year);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const file = await dbx.download(path);
+    if (!file) throw new Error(`Non trovo ${path}.`);
+    const wb = await Workbook.open(file.data);
+    const cur = await wb.foodEntryAt(orig.month, orig.row);
+    if (!cur || !sameEntry(cur, orig)) {
+      throw new StaleError(`${orig.slot} di ${MONTHS[orig.month - 1]} è stata cambiata da qualcun altro nel frattempo: ricontrolla e riprova.`);
+    }
+    let row = null;
+    if (next && !otherYear && next.month === orig.month) {
+      await wb.setFoodEntry(orig.month, orig.row, next);
+      row = orig.row;
+    } else {
+      await wb.clearFoodEntry(orig.month, orig.row);
+      if (next && !otherYear) ({ row } = await wb.addFoodEntry(next.month, next));
+    }
+    const entries = added ? added.entries : await wb.foodEntries(next ? next.month : orig.month);
+    try {
+      await dbx.upload(path, await wb.toBlob(), file.rev);
+      return added ? { row: added.row, entries } : { row, entries };
+    } catch (e) {
+      if (!(e instanceof ConflictError)) throw e;
+    }
+  }
+  throw new Error('Il file è stato modificato più volte nel frattempo: riprova.');
 }
 
 async function addEntry(year, month, entry) {
@@ -432,8 +559,10 @@ function bind() {
   };
   $('#btn-manual').onclick = () => openEntry({ withPhoto: false });
   $('#entry-close').onclick = closeEntry;
+  $('#btn-delete').onclick = deleteEntry;
   $('#entry-form').onsubmit = saveEntry;
   $('#entry-form').oninput = updatePreview;
+  for (const id of ['#f-total', '#f-ticket']) $(id).addEventListener('input', e => sanitizeAmount(e.target));
 
   $('#btn-import').onclick = () => {
     try {

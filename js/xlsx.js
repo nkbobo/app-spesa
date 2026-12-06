@@ -230,11 +230,33 @@ export class Workbook {
     let row = null;
     for (let r = FIRST_ROW; r <= LAST_ROW; r++) if (!used.has(r)) { row = r; break; }
     if (row === null) throw new Error(`Il mese è pieno: tutte le ${LAST_ROW - FIRST_ROW + 1} righe sono già usate`);
+    await this.setFoodEntry(month, row, { spesa, ticket, who });
+    return { row, slot: `S${row - FIRST_ROW + 1}` };
+  }
+
+  // La spesa scritta in una riga del mese, o null se la riga è vuota.
+  async foodEntryAt(month, row) {
+    return (await this.foodEntries(month)).find(e => e.row === row) || null;
+  }
+
+  // Sovrascrive i valori di una riga del mese.
+  async setFoodEntry(month, row, { spesa, ticket, who }) {
+    const doc = await this._sheet(FOOD_SHEET);
+    const cols = monthCols(month);
     this._setNumber(doc, this._cell(doc, colName(cols.spesa) + row), spesa);
     const ticketCell = this._cell(doc, colName(cols.ticket) + row);
     if (ticket > 0) this._setNumber(doc, ticketCell, ticket); else this._clear(ticketCell);
     this._setString(doc, this._cell(doc, colName(cols.who) + row), who);
-    return { row, slot: `S${row - FIRST_ROW + 1}` };
+  }
+
+  // Svuota una riga del mese (le formule restano intatte).
+  async clearFoodEntry(month, row) {
+    const doc = await this._sheet(FOOD_SHEET);
+    const cols = monthCols(month);
+    for (const c of [cols.spesa, cols.ticket, cols.who]) {
+      const cell = this._cell(doc, colName(c) + row, false);
+      if (cell) this._clear(cell);
+    }
   }
 
   // Trasforma il file di un anno nel file vuoto dell'anno indicato.

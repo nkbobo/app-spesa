@@ -93,7 +93,7 @@
   <section id="view-entry" class="sheet" hidden>
     <div class="sheet-inner">
       <div class="sheet-head">
-        <h2>Nuova spesa</h2>
+        <h2 id="entry-title">Nuova spesa</h2>
         <button id="entry-close" class="icon-btn" aria-label="Chiudi">✕</button>
       </div>
 
@@ -107,7 +107,7 @@
 
       <form id="entry-form" autocomplete="off">
         <label class="field">
-          <span>Data</span>
+          <span id="f-date-label">Data</span>
           <input id="f-date" type="date" required>
         </label>
         <div class="row2">
@@ -120,6 +120,7 @@
             <input id="f-ticket" inputmode="decimal" placeholder="0,00">
           </label>
         </div>
+        <p id="ticket-warn" class="error small" hidden></p>
         <fieldset class="field">
           <span>Pagata da</span>
           <div class="seg" role="radiogroup">
@@ -134,6 +135,7 @@
         </details>
         <div id="entry-error" class="error" hidden></div>
         <button id="btn-save" class="btn primary big" type="submit">Aggiungi al foglio</button>
+        <button id="btn-delete" class="btn danger" type="button" hidden>Elimina spesa</button>
       </form>
     </div>
   </section>
